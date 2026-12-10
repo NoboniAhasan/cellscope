@@ -1,119 +1,106 @@
-import { useState, useMemo } from 'react';
-import { CellMeasurement } from '../../types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
+import { cn } from '../../lib/cn';
+import { fmt } from '../../lib/format';
+import type { CellMeasurement } from '../../types';
 
-interface MeasurementsTableProps {
-  measurements: CellMeasurement[];
-  selectedObjectId: number | null;
-  onSelectObject: (id: number) => void;
-}
-
-type SortField = 'id' | 'area' | 'perimeter' | 'circularity';
-type SortDirection = 'asc' | 'desc';
+type SortKey = 'id' | 'area' | 'perimeter' | 'circularity';
 
 export function MeasurementsTable({
-  measurements,
-  selectedObjectId,
-  onSelectObject,
-}: MeasurementsTableProps) {
-  const [sortField, setSortField] = useState<SortField>('id');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  rows,
+  selectedId,
+  onSelect,
+}: {
+  rows: CellMeasurement[];
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+}) {
+  const [key, setKey] = useState<SortKey>('id');
+  const [asc, setAsc] = useState(true);
+  const sel = useRef<HTMLTableRowElement>(null);
 
-  const handleSort = (field: SortField) => {
-    if (sortField === field) {
-      setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
-  };
+  const sorted = useMemo(
+    () => [...rows].sort((a, b) => (asc ? 1 : -1) * (key === 'id' ? a.id - b.id : a[key] - b[key])),
+    [rows, key, asc],
+  );
 
-  const sortedMeasurements = useMemo(() => {
-    return [...measurements].sort((a, b) => {
-      let valA = a[sortField];
-      let valB = b[sortField];
-      if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
-      if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
-      return 0;
-    });
-  }, [measurements, sortField, sortDirection]);
+  useEffect(() => {
+    sel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [selectedId]);
+
+  const head = (k: SortKey, label: string, className = '') => (
+    <th className={cn('px-3 py-2.5 text-left font-medium', className)}>
+      <button
+        onClick={() => {
+          if (k === key) setAsc(!asc);
+          else {
+            setKey(k);
+            setAsc(true);
+          }
+        }}
+        className="inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-white"
+      >
+        {label}
+        {k === key ? asc ? <ArrowUp className="h-3 w-3 text-cyan-300" /> : <ArrowDown className="h-3 w-3 text-cyan-300" /> : <ChevronsUpDown className="h-3 w-3 opacity-40" />}
+      </button>
+    </th>
+  );
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col">
-      <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-            Candidate Object Measurements
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Areas are in px² (uncalibrated scale). Click any row to inspect candidate contour.
-          </p>
-        </div>
-        <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full self-start sm:self-auto">
-          {measurements.length} Candidate Objects
-        </span>
-      </div>
-
-      <div className="overflow-x-auto max-h-[360px]">
-        <table className="w-full text-left text-xs border-collapse">
-          <thead className="bg-slate-50 text-slate-600 font-semibold sticky top-0 border-b border-slate-200 z-10">
+    <div className="max-h-[26rem] overflow-auto rounded-xl border border-white/10">
+      <table className="w-full min-w-[520px] text-sm">
+        <thead className="sticky top-0 z-10 bg-ink-800/95 text-[11px] text-slate-400 backdrop-blur-md">
+          <tr>
+            {head('id', 'ID')}
+            {head('area', 'Area px²')}
+            {head('perimeter', 'Perim. px')}
+            {head('circularity', 'Circ.')}
+            <th className="px-3 py-2.5 text-left font-medium uppercase tracking-wider">Centroid</th>
+            <th className="px-3 py-2.5 text-left font-medium uppercase tracking-wider">BBox w×h</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((m) => {
+            const active = m.id === selectedId;
+            return (
+              <tr
+                key={m.id}
+                ref={active ? sel : undefined}
+                onClick={() => onSelect(m.id)}
+                aria-selected={active}
+                className={cn(
+                  'cursor-pointer border-t border-white/[0.05] transition-colors',
+                  active ? 'bg-cyan-400/15 text-white' : 'hover:bg-white/[0.06]',
+                )}
+              >
+                <td className="px-3 py-2 font-mono text-xs">
+                  <span className="flex items-center gap-2">
+                    {m.id > 0 ? m.id : 'new'}
+                    {m.source !== 'automated' && <Badge tone="green">{m.source}</Badge>}
+                  </span>
+                </td>
+                <td className="px-3 py-2 tabular-nums">{fmt(m.area, 0)}</td>
+                <td className="px-3 py-2 tabular-nums">{fmt(m.perimeter, 1)}</td>
+                <td className="px-3 py-2 tabular-nums">{m.circularity.toFixed(3)}</td>
+                <td className="px-3 py-2 tabular-nums text-slate-400">
+                  {fmt(m.centroid.x, 0)}, {fmt(m.centroid.y, 0)}
+                </td>
+                <td className="px-3 py-2 tabular-nums text-slate-400">
+                  {fmt(m.bbox.width, 0)}×{fmt(m.bbox.height, 0)}
+                </td>
+              </tr>
+            );
+          })}
+          {!sorted.length && (
             <tr>
-              <th
-                onClick={() => handleSort('id')}
-                className="py-2.5 px-3.5 cursor-pointer hover:bg-slate-100 transition"
-              >
-                ID {sortField === 'id' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th
-                onClick={() => handleSort('area')}
-                className="py-2.5 px-3.5 cursor-pointer hover:bg-slate-100 transition"
-              >
-                Area (px²) {sortField === 'area' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th
-                onClick={() => handleSort('perimeter')}
-                className="py-2.5 px-3.5 cursor-pointer hover:bg-slate-100 transition"
-              >
-                Perimeter (px) {sortField === 'perimeter' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th
-                onClick={() => handleSort('circularity')}
-                className="py-2.5 px-3.5 cursor-pointer hover:bg-slate-100 transition"
-              >
-                Circularity (4πA/P²) {sortField === 'circularity' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th className="py-2.5 px-3.5">Centroid (X, Y)</th>
-              <th className="py-2.5 px-3.5">Bounding Box</th>
+              <td colSpan={6} className="px-3 py-10 text-center text-slate-500">
+                No objects to show.
+              </td>
             </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {sortedMeasurements.map((m) => {
-              const isSelected = selectedObjectId === m.id;
-              return (
-                <tr
-                  key={m.id}
-                  onClick={() => onSelectObject(m.id)}
-                  className={`cursor-pointer transition ${
-                    isSelected
-                      ? 'bg-cyan-50 font-medium text-cyan-950'
-                      : 'hover:bg-slate-50/80 text-slate-700'
-                  }`}
-                >
-                  <td className="py-2 px-3.5 font-mono">#{m.id}</td>
-                  <td className="py-2 px-3.5 font-mono">{m.area.toLocaleString()} px²</td>
-                  <td className="py-2 px-3.5 font-mono">{m.perimeter.toFixed(1)}</td>
-                  <td className="py-2 px-3.5 font-mono">{m.circularity.toFixed(3)}</td>
-                  <td className="py-2 px-3.5 font-mono">
-                    ({m.centroid.x}, {m.centroid.y})
-                  </td>
-                  <td className="py-2 px-3.5 font-mono text-slate-500 text-[11px]">
-                    {m.bbox.width} × {m.bbox.height}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -1,20 +1,33 @@
-export type Role = "researcher" | "reviewer";
-export type Polarity = "bright_on_dark" | "dark_on_bright";
-export type PresetId = "fluorescence" | "dark_stained" | "low_contrast";
-export type RunStatus = "pending" | "running" | "completed" | "failed";
-export type ReviewStatus = "pending" | "approved" | "changes_requested";
+// Mirrors docs/API_CONTRACT.md — keep both in sync.
+export type Role = 'researcher' | 'reviewer';
+export type Polarity = 'bright_on_dark' | 'dark_on_bright';
+export type PresetId = 'fluorescence' | 'dark_stained' | 'low_contrast';
+export type RunStatus = 'pending' | 'running' | 'completed' | 'failed';
+export type ReviewStatus = 'pending' | 'approved' | 'changes_requested';
 
 export interface User {
   id: number;
   name: string;
   email: string;
   role: Role;
-  createdAt: string; // ISO
+  createdAt: string;
 }
 
 export interface AuthResponse {
   token: string;
   user: User;
+}
+
+export interface ExperimentFile {
+  id: number;
+  experimentId: number;
+  filename: string;
+  fileType: string;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  originalUrl: string;
+  uploadedAt: string;
 }
 
 export interface Experiment {
@@ -28,37 +41,107 @@ export interface Experiment {
   files: ExperimentFile[];
   latestRunId?: number;
   reviewStatus?: ReviewStatus;
-  isDemo: boolean;               // true for mock/sample data
+  isDemo: boolean;
 }
 
-export interface ExperimentFile {
-  id: number;
-  experimentId: number;
-  filename: string;
-  fileType: string;              // image/png, image/jpeg, image/tiff
-  width: number;
-  height: number;
-  sizeBytes: number;
-  originalUrl: string;           // image reference
-  uploadedAt: string;
-}
+export type ThresholdMethod = 'otsu' | 'manual';
 
 export interface AnalysisParameters {
   preset: PresetId;
   polarity: Polarity;
   blurSigma: number;
-  thresholdMethod: "otsu";
+  thresholdMethod: ThresholdMethod;
+  /** 0–255, only used when thresholdMethod === 'manual' */
+  thresholdValue?: number;
   minArea: number;
   maxArea: number;
+  /** morphological opening radius in px (0 = off). Default 1 */
+  morphRadius?: number;
+  /** split touching objects with watershed. Default true */
+  splitTouching?: boolean;
+  /** 0–100, higher splits more aggressively. Default 60 */
+  splitSensitivity?: number;
+}
+
+export type PipelineStageId =
+  | 'input'
+  | 'validation'
+  | 'grayscale'
+  | 'blur'
+  | 'threshold'
+  | 'morphology'
+  | 'watershed'
+  | 'filtering'
+  | 'measurements';
+
+export interface ValidationCheck {
+  label: string;
+  status: 'pass' | 'warn' | 'fail';
+  detail: string;
+}
+
+export interface PipelineStageSummary {
+  id: PipelineStageId;
+  ms: number;
+  stats: Record<string, string | number>;
+}
+
+export interface PipelineSummary {
+  totalMs: number;
+  threshold: number;
+  fgFraction: number;
+  analysedWidth: number;
+  analysedHeight: number;
+  scale: number;
+  components: number;
+  regions: number;
+  kept: number;
+  rejectedSmall: number;
+  rejectedLarge: number;
+  stages: PipelineStageSummary[];
+  validation: ValidationCheck[];
+}
+
+export interface QualityMetric {
+  key: 'contrast' | 'sharpness' | 'noise' | 'exposure';
+  label: string;
+  value: number; // 0–100, higher is better
+  detail: string;
+}
+
+export interface QualityReport {
+  score: number; // 0–100
+  metrics: QualityMetric[];
+  warnings: QualityWarning[];
+}
+
+export interface ActivityEvent {
+  id: string;
+  type: 'created' | 'upload' | 'analysis' | 'correction' | 'review_sent' | 'comment' | 'suggestion' | 'decision';
+  at: string;
+  actor?: string;
+  title: string;
+  detail?: string;
+  experimentId: number;
+  experimentTitle?: string;
+  runId?: number;
+  reviewId?: number;
+}
+
+export interface HealthStatus {
+  mode: 'demo' | 'live';
+  ok: boolean;
+  version?: string;
+  message?: string;
 }
 
 export interface AnalysisRun {
   id: number;
   experimentId: number;
   fileId: number;
-  version: number;               // 1 = automated, 2+ = corrected
-  parentRunId?: number;          // version chain, never overwritten
-  kind: "automated" | "corrected";
+  version: number;
+  parentRunId?: number;
+  kind: 'automated' | 'corrected';
   status: RunStatus;
   parameters: AnalysisParameters;
   algorithmVersion: string;
@@ -67,35 +150,39 @@ export interface AnalysisRun {
   maskUrl: string;
   createdAt: string;
   createdBy: number;
-  changeNote?: string;           // e.g. "Deleted 3 false detections"
+  changeNote?: string;
   isDemo: boolean;
+  /** summary of the 9-step processing pipeline (automated runs) */
+  pipeline?: PipelineSummary;
 }
 
+export type Contour = Array<[number, number]>;
+
 export interface CellMeasurement {
-  id: number;                    // object id within the run
+  id: number;
   runId: number;
-  area: number;                  // px²
-  perimeter: number;             // px
-  circularity: number;           // 4πA/P²
+  area: number;
+  perimeter: number;
+  circularity: number;
   centroid: { x: number; y: number };
   bbox: { x: number; y: number; width: number; height: number };
-  contour: Array<[number, number]>; // polygon points for drawing/selecting
-  source: "automated" | "added" | "adjusted";
+  contour: Contour;
+  source: 'automated' | 'added' | 'adjusted';
 }
 
 export type WarningCode =
-  | "LOW_CONTRAST"
-  | "NO_OBJECTS"
-  | "TOO_MANY_TINY_OBJECTS"
-  | "EXCESSIVE_BLUR"
-  | "VERY_LARGE_IMAGE"
-  | "POSSIBLE_INCOMPLETE_SEGMENTATION";
+  | 'LOW_CONTRAST'
+  | 'NO_OBJECTS'
+  | 'TOO_MANY_TINY_OBJECTS'
+  | 'EXCESSIVE_BLUR'
+  | 'VERY_LARGE_IMAGE'
+  | 'POSSIBLE_INCOMPLETE_SEGMENTATION';
 
 export interface QualityWarning {
   code: WarningCode;
   message: string;
   suggestion: string;
-  severity: "info" | "warning";
+  severity: 'info' | 'warning';
 }
 
 export interface ReviewAssignment {
@@ -106,6 +193,13 @@ export interface ReviewAssignment {
   reviewerId: number;
   status: ReviewStatus;
   assignedAt: string;
+  decidedAt?: string;
+  // convenience fields filled by the service layer
+  reviewerName?: string;
+  reviewerEmail?: string;
+  researcherName?: string;
+  runVersion?: number;
+  experimentTitle?: string;
 }
 
 export interface ReviewComment {
@@ -123,7 +217,7 @@ export interface ReviewAnnotation {
   objectId?: number;
   region?: { x: number; y: number; width: number; height: number };
   suggestion: string;
-  status: "open" | "accepted" | "rejected";
+  status: 'open' | 'accepted' | 'rejected';
   authorId: number;
   createdAt: string;
 }

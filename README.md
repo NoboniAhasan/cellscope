@@ -1,49 +1,63 @@
 # CellScope
 
-Web-based microscopy image analysis and research collaboration platform.
+**An Intelligent Microscopy Image Analysis and Research Collaboration Platform** — Team Pacifista · CSE 3422.
 
-> **Disclaimer:** For educational/research use. Not for medical diagnosis.
+```
+cellscope/
+├── frontend/   React + TypeScript + Vite — COMPLETE (runs on an in-browser demo data layer)
+├── backend/    FastAPI skeleton (health check) — implement the routes in docs/API_CONTRACT.md
+├── docs/       API contract (single source of truth for frontend ⇄ backend)
+├── AGENTS.md   rules for AI coding agents (Antigravity etc.)
+└── package.json  one-command scripts for the whole project
+```
 
----
+## Run the frontend only (no backend needed)
 
-## Frontend Setup & Running in Mock Mode
-
-Phase 1 runs against a client-side mock data layer (`services/mock/`) with no active backend required.
-
-### 1. Prerequisites
-- **Node.js** (v20+ recommended, tested on v26+)
-- **npm** (v10+)
-
-### 2. Installation
-Navigate into the `frontend` folder and install dependencies:
 ```bash
 cd frontend
 npm install
+npm run dev          # http://localhost:5173
 ```
 
-### 3. Environment Configuration
-The frontend uses environment variables defined in `.env`. By default, mock mode is enabled:
-```env
-VITE_USE_MOCK=true
-VITE_API_URL=http://localhost:8000/api/v1
-```
-Ensure `.env` exists in `frontend/` (copied from `.env.example`).
+## Run everything together (frontend + backend)
 
-### 4. Running the Development Server
-Start the local Vite dev server:
+One-time setup (Windows PowerShell shown; use `source backend/.venv/bin/activate` on macOS/Linux):
+
 ```bash
-npm run dev
-```
-Open the printed URL (typically `http://localhost:5173`) in your browser.
-
-### 5. Running Tests
-Run the test suite with Vitest:
-```bash
-npm test
+npm run setup                                   # installs root + frontend packages
+python -m venv backend/.venv
+backend\.venv\Scripts\activate
+pip install -r backend/requirements.txt
 ```
 
-### 6. Production Build
-Verify compilation and TypeScript type checking:
+Then, with the virtual-env active:
+
 ```bash
-npm run build
+copy frontend\.env.example frontend\.env        # then edit: VITE_USE_MOCK=false
+npm run dev:all                                 # web on :5173, API on :8000
 ```
+
+* The top-bar chip shows **Demo mode** (amber), **Live API** (green) or **API offline** (red).
+* Vite proxies `/api` and `/files` to `http://localhost:8000`, so there are no CORS problems in development.
+* Switch back to the offline demo any time with `VITE_USE_MOCK=true`.
+
+## Scripts (from the repo root)
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | frontend dev server |
+| `npm run dev:api` | FastAPI with auto-reload |
+| `npm run dev:all` | both, side by side |
+| `npm test` | frontend test suite (Vitest) |
+| `npm run typecheck` / `npm run build` | TypeScript check / production build |
+
+## Integration checklist (what's left for the backend)
+
+See **Project hub → Architecture → Frontend ⇄ backend readiness** inside the app, or `frontend/src/data/project.ts`.
+The reference behaviour for every endpoint is the mock in `frontend/src/services/mock/` — if the real API behaves like the mock,
+the UI just works. `frontend/src/services/http/httpApi.ts` already speaks the contract.
+
+## Team
+
+Noboni Ahasan — Frontend & UI/UX · Umme Qulsum Afifa — Computer Vision · Baijid Salah Monmoy — Backend & API ·
+Sabiha Akter — Database & Workflow · Shahriar Kabir — Testing, Integration & Deployment. Advisor: Mr. Ashraful Islam Paran.

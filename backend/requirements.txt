@@ -1,0 +1,14 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+# add as you implement the routes:
+# sqlalchemy
+# python-jose[cryptography]
+# passlib[bcrypt]
+# python-multipart
+# opencv-python-headless
+# numpy
+# scipy
+# scikit-image
+# pandas
+# reportlab
+# google-generativeai

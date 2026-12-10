@@ -1,116 +1,71 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { Modal } from '../../components/Modal';
+import { toast } from 'sonner';
+import { Button } from '../../components/ui/Button';
+import { Field, TextArea } from '../../components/ui/Field';
+import { Modal } from '../../components/ui/Modal';
+import { api } from '../../services/api';
+import { errorMessage } from '../../services/errors';
 
-export const createExperimentSchema = z.object({
-  title: z.string().min(1, 'Title is required').max(120, 'Title cannot exceed 120 characters'),
-  description: z.string().max(500, 'Description cannot exceed 500 characters').optional(),
-  sampleReference: z.string().max(50, 'Sample reference cannot exceed 50 characters').optional(),
+export const experimentSchema = z.object({
+  title: z.string().trim().min(3, 'Give your experiment a title (3+ characters)').max(120),
+  description: z.string().max(500, 'Keep the description under 500 characters').optional(),
+  sampleReference: z.string().max(60).optional(),
 });
+type Values = z.infer<typeof experimentSchema>;
 
-export type CreateExperimentFormData = z.infer<typeof createExperimentSchema>;
-
-interface CreateExperimentModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSubmit: (data: CreateExperimentFormData) => Promise<void>;
-}
-
-export function CreateExperimentModal({ isOpen, onClose, onSubmit }: CreateExperimentModalProps) {
+export function CreateExperimentModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [error, setError] = useState('');
   const {
     register,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<CreateExperimentFormData>({
-    resolver: zodResolver(createExperimentSchema),
-    defaultValues: {
-      title: '',
-      description: '',
-      sampleReference: '',
-    },
-  });
+  } = useForm<Values>({ resolver: zodResolver(experimentSchema) });
 
-  const handleFormSubmit = async (data: CreateExperimentFormData) => {
-    await onSubmit(data);
-    reset();
-    onClose();
+  const submit = async (v: Values) => {
+    setError('');
+    try {
+      const e = await api.createExperiment(v);
+      await qc.invalidateQueries({ queryKey: ['experiments'] });
+      toast.success('Experiment created');
+      reset();
+      onClose();
+      navigate(`/experiments/${e.id}`);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Create New Experiment">
-      <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4" noValidate>
-        <div>
-          <label htmlFor="exp-title" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-            Experiment Title <span className="text-red-500">*</span>
-          </label>
-          <input
-            id="exp-title"
-            type="text"
-            {...register('title')}
-            placeholder="e.g. Fluorescence Assay - HeLa Culture"
-            className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition"
-          />
-          {errors.title && (
-            <p className="text-xs text-red-600 mt-1" role="alert">
-              {errors.title.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="exp-sample" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-            Sample Reference / ID <span className="text-xs font-normal text-slate-400 lowercase">(optional)</span>
-          </label>
-          <input
-            id="exp-sample"
-            type="text"
-            {...register('sampleReference')}
-            placeholder="e.g. HELA-2026-04A"
-            className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition"
-          />
-          {errors.sampleReference && (
-            <p className="text-xs text-red-600 mt-1" role="alert">
-              {errors.sampleReference.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="exp-desc" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-            Description <span className="text-xs font-normal text-slate-400 lowercase">(optional)</span>
-          </label>
-          <textarea
-            id="exp-desc"
-            rows={3}
-            {...register('description')}
-            placeholder="Describe specimen preparation, stain, or objectives..."
-            className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition resize-none"
-          />
-          {errors.description && (
-            <p className="text-xs text-red-600 mt-1" role="alert">
-              {errors.description.message}
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition"
-          >
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="New experiment"
+      description="Group your images and analyses under one experiment."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="px-5 py-2 text-sm font-medium text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-sm transition disabled:opacity-50"
-          >
-            {isSubmitting ? 'Creating...' : 'Create Experiment'}
-          </button>
-        </div>
+          </Button>
+          <Button variant="primary" loading={isSubmitting} onClick={handleSubmit(submit)}>
+            Create experiment
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+        <Field label="Title" placeholder="e.g. HeLa nuclei, 24 h treatment" error={errors.title?.message} {...register('title')} />
+        <TextArea label="Description (optional)" placeholder="What are you studying?" error={errors.description?.message} {...register('description')} />
+        <Field label="Sample reference (optional)" placeholder="e.g. SMP-014" error={errors.sampleReference?.message} {...register('sampleReference')} />
+        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+        <button type="submit" hidden />
       </form>
     </Modal>
   );

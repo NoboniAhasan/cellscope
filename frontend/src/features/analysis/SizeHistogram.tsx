@@ -1,120 +1,77 @@
 import { useMemo } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { CellMeasurement } from '../../types';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { histogram } from '../../lib/geometry';
 
-interface SizeHistogramProps {
-  measurements: CellMeasurement[];
-  minAreaFilter: number;
-  onMinAreaFilterChange: (val: number) => void;
-}
+export const chartTooltip = {
+  contentStyle: {
+    background: 'rgba(13,19,36,0.88)',
+    border: '1px solid rgba(255,255,255,0.15)',
+    borderRadius: 12,
+    backdropFilter: 'blur(12px)',
+    color: '#e2e8f0',
+    fontSize: 12,
+  },
+  cursor: { fill: 'rgba(255,255,255,0.06)' },
+  labelStyle: { color: '#94a3b8' },
+};
 
 export function SizeHistogram({
-  measurements,
-  minAreaFilter,
-  onMinAreaFilterChange,
-}: SizeHistogramProps) {
-  const { chartData, minArea, maxArea } = useMemo(() => {
-    if (measurements.length === 0) {
-      return { chartData: [], minArea: 0, maxArea: 1000 };
-    }
-
-    const areas = measurements.map((m) => m.area);
-    const min = Math.min(...areas);
-    const max = Math.max(...areas);
-
-    const binCount = 5;
-    const step = Math.max(1, Math.ceil((max - min) / binCount));
-
-    const bins = Array.from({ length: binCount }, (_, i) => {
-      const start = min + i * step;
-      const end = start + step;
-      return {
-        range: `${start}-${end}`,
-        count: 0,
-        start,
-        end,
-      };
-    });
-
-    for (const area of areas) {
-      for (const bin of bins) {
-        if (area >= bin.start && area < bin.end) {
-          bin.count++;
-          break;
-        } else if (area === max && bin === bins[bins.length - 1]) {
-          bin.count++;
-          break;
-        }
-      }
-    }
-
-    return {
-      chartData: bins.map((b) => ({ range: b.range, count: b.count })),
-      minArea: min,
-      maxArea: max,
-    };
-  }, [measurements]);
-
+  areas,
+  minFilter,
+  onFilterChange,
+  maxArea,
+  total,
+}: {
+  areas: number[];
+  minFilter: number;
+  onFilterChange: (v: number) => void;
+  maxArea: number;
+  total: number;
+}) {
+  const bins = useMemo(() => histogram(areas, 14), [areas]);
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 tracking-tight">
-            Candidate Object Size Distribution
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Histogram of candidate object areas (px²)
-          </p>
-        </div>
-        <span className="text-xs text-slate-500 font-mono">
-          Range: {minArea} - {maxArea} px²
-        </span>
+    <div>
+      <div className="h-56">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={bins} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
+            <defs>
+              <linearGradient id="hist" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#22d3ee" />
+                <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.7} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
+            <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <Tooltip {...chartTooltip} formatter={(v: number) => [v, 'objects']} labelFormatter={(l) => `≈ ${l} px²`} />
+            <Bar dataKey="count" radius={[6, 6, 0, 0]} animationDuration={900}>
+              {bins.map((_, i) => (
+                <Cell key={i} fill="url(#hist)" />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
       </div>
-
-      <div className="h-44 w-full">
-        {chartData.length > 0 ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
-              <XAxis dataKey="range" tick={{ fontSize: 10 }} stroke="#94a3b8" />
-              <YAxis allowDecimals={false} tick={{ fontSize: 10 }} stroke="#94a3b8" />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
-                  fontSize: '11px',
-                }}
-              />
-              <Bar dataKey="count" fill="#0d9488" radius={[4, 4, 0, 0]} name="Candidate Objects" />
-            </BarChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="h-full flex items-center justify-center text-xs text-slate-400">
-            No object measurements available
-          </div>
-        )}
-      </div>
-
-      {/* Min Area Display Filter (Non-mutating display filter per spec) */}
-      <div className="pt-3 border-t border-slate-100 space-y-1.5">
-        <div className="flex justify-between items-center text-xs">
-          <span className="font-semibold text-slate-700">Display Min-Area Filter</span>
-          <span className="font-mono text-teal-700 font-bold">
-            ≥ {minAreaFilter} px²
+      <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-4">
+        <div className="mb-2 flex items-center justify-between text-xs">
+          <label htmlFor="minfilter" className="font-medium uppercase tracking-wider text-slate-400">
+            Min-area display filter
+          </label>
+          <span className="tabular-nums text-cyan-200">
+            ≥ {Math.round(minFilter)} px² · showing {areas.length} of {total}
           </span>
         </div>
         <input
+          id="minfilter"
           type="range"
+          className="range"
           min={0}
-          max={Math.max(100, maxArea)}
-          step={20}
-          value={minAreaFilter}
-          onChange={(e) => onMinAreaFilterChange(Number(e.target.value))}
-          className="w-full accent-teal-600"
+          max={Math.max(1, Math.round(maxArea))}
+          step={1}
+          value={minFilter}
+          onChange={(e) => onFilterChange(Number(e.target.value))}
         />
-        <p className="text-[10px] text-slate-400">
-          ℹ️ Hides candidate objects smaller than {minAreaFilter} px² from view only. Does not delete data from the experiment run or CSV export.
-        </p>
+        <p className="mt-2 text-[11px] text-slate-500">Display only — hidden objects stay stored and are still included in CSV exports.</p>
       </div>
     </div>
   );
